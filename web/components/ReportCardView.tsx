@@ -131,10 +131,9 @@ function LedgerRow({ entry }: { entry: LedgerEntry }) {
 
 function ExperimentList({ entries }: { entries: LedgerEntry[] }) {
   // The ledger is append-only, so studies recorded after the fact sit at the end. Order by when
-  // each was run instead; a stable sort keeps same-day entries in reverse ledger order.
-  const newestFirst = [...entries]
-    .reverse()
-    .sort((a, b) => b.proposed_at.slice(0, 10).localeCompare(a.proposed_at.slice(0, 10)));
+  // each was run instead. ISO timestamps sort as text, and a stable sort keeps entries with the
+  // same timestamp in reverse ledger order.
+  const newestFirst = [...entries].reverse().sort((a, b) => (a.proposed_at < b.proposed_at ? 1 : a.proposed_at > b.proposed_at ? -1 : 0));
   const count = `${entries.length} ${entries.length === 1 ? "experiment" : "experiments"}`;
   return (
     <Card>
