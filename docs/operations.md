@@ -19,6 +19,15 @@ A week is locked once, on the run that falls inside that window. For a Thursday 
 Thursday's 15:00 UTC run, about nine hours before kickoff. For a week whose first game is Sunday at 1:00 PM
 Eastern it is that Sunday's run, and Saturday's if the first game is the early London kickoff.
 
+A second task starts every day at **16:00 UTC**, an hour after the daily one, and runs
+`nfl-pipeline experiment --run-pending`. It puts any candidate in `predict/proposals.py` that has no
+ledger entry yet through the promotion gate, records the verdict in the ledger, and republishes the
+ledger to the site. Most days nothing is waiting and it exits in seconds without fetching the warehouse.
+Candidates arrive through the weekly session in `docs/weekly-experiment-session.md`.
+
+Each scheduled task carries an ECS task group (`daily` or `experiment`), and each has its own
+"no success in 26 hours" alarm, so one job succeeding cannot hide the other one stopping.
+
 ## Where things are
 
 | Thing | Name |
@@ -69,9 +78,10 @@ aws logs get-log-events --log-group-name /ecs/nfl-pipeline --log-stream-name "pi
 
 ```powershell
 cd infra
-.\run-task.ps1 daily               # what the schedule runs
+.\run-task.ps1 daily               # what the daily schedule runs
+.\run-task.ps1 experiment --run-pending  # what the experiment schedule runs
 .\run-task.ps1 run                 # ingest, build and publish, no projections
-.\run-task.ps1 predict             # project the coming week without locking it
+.\run-task.ps1 predict --lock-when-due  # republish projections; keeps a locked week's numbers
 .\run-task.ps1 backtest            # score the rankings; writes backtest/summary.json to the raw bucket
 .\run-task.ps1 experiment          # write the failure report for the last scored week
 ```

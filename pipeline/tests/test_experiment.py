@@ -6,9 +6,20 @@ from datetime import datetime, timezone
 
 import pytest
 
-from nfl_pipeline.predict.experiment import ExperimentError, list_candidates, run_candidate
+from nfl_pipeline.predict import experiment
+from nfl_pipeline.predict.candidates import Candidate, CandidateResult
+from nfl_pipeline.predict.experiment import (
+    ExperimentError,
+    list_candidates,
+    pending_candidates,
+    run_candidate,
+    run_pending,
+)
+from nfl_pipeline.predict.ledger import Ledger
 from nfl_pipeline.predict.proposals import REGISTRY
 from nfl_pipeline.storage import LocalStorage
+
+NOW = datetime(2026, 12, 16, 16, 0, tzinfo=timezone.utc)
 
 
 def test_every_registered_candidate_states_a_hypothesis():
@@ -124,3 +135,75 @@ def test_a_candidate_cannot_be_recorded_twice_on_the_same_day(tmp_path, monkeypa
                 "improvement": 0.3,
             },
         )
+
+
+def _verdict(promote: bool) -> dict:
+    return {
+        "promote": promote,
+        "reason": "cleared the gate" if promote else "not enough",
+        "champion_mae": 4.5,
+        "challenger_mae": 4.4 if promote else 4.5,
+        "improvement": 0.1 if promote else 0.0,
+    }
+
+
+def _candidate(name: str) -> Candidate:
+    return Candidate(name=name, hypothesis=f"{name} helps", adds=(name,), build=lambda f: f)
+
+
+def test_a_candidate_with_a_verdict_on_any_date_is_not_pending(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        experiment, "REGISTRY", {n: _candidate(n) for n in ("old_idea", "new_idea", "newer")}
+    )
+    ledger = Ledger.load(LocalStorage(tmp_path))
+    ledger.record("2026-09-19-old_idea", "h", "c", _verdict(False))
+
+    assert pending_candidates(ledger) == ["new_idea", "newer"]
+
+
+def test_research_studies_do_not_count_as_a_candidate_being_tried(tmp_path, monkeypatch):
+    """Study ids are `2026-a-...`, not a date, so a study can never mark a candidate as done."""
+    monkeypatch.setattr(experiment, "REGISTRY", {"home_field": _candidate("home_field")})
+    ledger = Ledger.load(LocalStorage(tmp_path))
+    ledger.record("2026-a-home_field", "h", "c", _verdict(True))
+
+    assert pending_candidates(ledger) == ["home_field"]
+
+
+def test_the_shipped_registry_has_nothing_pending_against_the_git_ledger():
+    """The seed ledger already judged every shipped candidate, so a deploy alone runs nothing."""
+    from pathlib import Path
+
+    seed = Path(__file__).resolve().parents[2] / "data" / "predictions"
+    assert pending_candidates(Ledger.load(LocalStorage(seed))) == []
+
+
+def test_run_pending_records_each_waiting_candidate_and_reports_failures(tmp_path, monkeypatch):
+    registry = {n: _candidate(n) for n in ("judged", "broken", "fresh")}
+    monkeypatch.setattr(experiment, "REGISTRY", registry)
+    monkeypatch.setattr(experiment, "_features", lambda _warehouse: None)
+
+    def fake_evaluate(candidate, _features):
+        if candidate.name == "broken":
+            raise ValueError("it read the outcome")
+        return CandidateResult(
+            name=candidate.name,
+            hypothesis=candidate.hypothesis,
+            adds=candidate.adds,
+            decision=_verdict(True),
+            champion={"mae": 4.5},
+            challenger={"mae": 4.4, "interval_coverage": 0.8},
+        )
+
+    monkeypatch.setattr(experiment, "evaluate", fake_evaluate)
+    records = LocalStorage(tmp_path)
+    ledger = Ledger.load(records)
+    ledger.record("2026-12-01-judged", "h", "c", _verdict(False))
+    ledger.save()
+
+    outcome = run_pending(tmp_path / "warehouse.duckdb", records, NOW)
+
+    assert [r.name for r in outcome.ran] == ["fresh"]
+    assert set(outcome.failed) == {"broken"}
+    ids = [e.entry_id for e in Ledger.load(records).entries]
+    assert ids == ["2026-12-01-judged", f"{NOW:%Y-%m-%d}-fresh"]

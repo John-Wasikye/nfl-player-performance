@@ -25,6 +25,9 @@ current status, decisions, open questions, and practical gotchas. Keep it up to 
   `pipeline/nfl_pipeline/predict/proposals.py`, then `nfl-pipeline experiment --run <name>`.
   The promotion gate decides and the verdict is appended to the ledger either way. Do not delete a
   rejected candidate: the code is the record of what was tried.
+  Since 2026-12-15 this runs weekly: a scheduled desktop task writes the candidate and stops for a push
+  and a merge, and the AWS task `experiment --run-pending` (16:00 UTC daily) runs the gate on merged
+  candidates only. The prompt and the rules are in `docs/weekly-experiment-session.md`.
 - Just the ingest: `.venv\Scripts\nfl-pipeline ingest --datasets schedules`
 - dbt (from the repo root, with `.venv\Scripts` on PATH): `dbt build --project-dir dbt --profiles-dir dbt`.
   After changing a seed's columns, run `dbt seed --full-refresh` or the old columns stay.
