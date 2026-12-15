@@ -1,9 +1,12 @@
 # Build stage: install the package and its dependencies into an isolated prefix.
 FROM python:3.12-slim AS builder
 WORKDIR /build
-COPY pyproject.toml ./
+# Every package comes from the lockfile, pinned and checked against its hash, so the image installs
+# exactly what CI tested and what the laptop runs. The project itself goes in after, without deps.
+COPY requirements.txt pyproject.toml ./
 COPY pipeline ./pipeline
-RUN pip install --no-cache-dir --prefix=/install .
+RUN pip install --no-cache-dir --prefix=/install --require-hashes -r requirements.txt \
+    && pip install --no-cache-dir --prefix=/install --no-deps .
 
 # Runtime stage: only the installed packages and the dbt project, running as a non-root user.
 FROM python:3.12-slim
