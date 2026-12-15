@@ -9,7 +9,13 @@ current status, decisions, open questions, and practical gotchas. Keep it up to 
 
 ## Commands
 
-- Install: `python -m venv .venv`, then `.venv\Scripts\python -m pip install -e ".[dev]"`
+- Install (Python 3.12, the same as the image): `uv venv --python 3.12 .venv`, then
+  `uv pip install --python .venv\Scripts\python.exe --require-hashes -r requirements-dev.txt` and
+  `uv pip install --python .venv\Scripts\python.exe --no-deps -e .`. `requirements.txt` (image) and
+  `requirements-dev.txt` (CI, laptop) are hashed lockfiles; the image, CI and the laptop must all install
+  from them. After changing dependencies in `pyproject.toml`, regenerate both with the command in each
+  file's header (runtime first, since the dev file is constrained by it). Never `pip install` a package
+  ad hoc.
 - Tests: `.venv\Scripts\python -m pytest`
 - Lint and format: `.venv\Scripts\python -m ruff check .` and `.venv\Scripts\python -m ruff format .`
 - Whole pipeline locally (ingest, dbt build with tests, publish): `.venv\Scripts\nfl-pipeline run`

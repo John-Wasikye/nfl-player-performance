@@ -43,7 +43,7 @@ Hard rules
 - Never edit data/predictions/ledger.json or any ledger by hand. Never delete a candidate from
   proposals.py.
 - John approved two downloads every week from his own buckets: the warehouse snapshot in
-  jw-nfl-player-stats-raw (about 160 MB) and the ledger in jw-nfl-player-stats-records (a few KB, read
+  jw-nfl-player-stats-raw (about 100 MB) and the ledger in jw-nfl-player-stats-records (a few KB, read
   only). Nothing else may be downloaded or installed.
 - Public wording (hypotheses, docstrings that the ledger shows, commit messages): first person singular,
   plain words, no "we" or "our", no em dashes, no "honest", "actually", "simply" or "genuinely". No
@@ -57,6 +57,11 @@ Steps (stop at the first failure and summarise)
    Then `git switch --detach origin/main`, so the work starts from what is deployed.
 2. AWS login. `aws sts get-caller-identity --profile nfl_player_stats`. If it fails, stop and ask John
    to run `aws sso login --profile nfl_player_stats`, then tell you to continue.
+   Then check the Python packages match the lockfile:
+   `uv pip install --dry-run --python .venv\Scripts\python.exe --require-hashes -r requirements-dev.txt`
+   must report no changes. If it would install or change anything, stop and give John the two install
+   commands from CLAUDE.md: a laptop that differs from the image may not read the snapshot, and the
+   install is a download, so it is his call.
 3. Fresh snapshot. `aws s3api head-object --profile nfl_player_stats --bucket jw-nfl-player-stats-raw
    --key warehouse/warehouse.duckdb`. LastModified must be today, after 15:00 UTC. If not, stop: the
    daily run has not finished or failed, and a report from an old warehouse would be misleading.
