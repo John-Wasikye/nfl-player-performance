@@ -41,7 +41,9 @@ from nfl_pipeline.predict.experiment import (
     run_candidate,
     write_report,
 )
+from nfl_pipeline.predict.ledger import Ledger
 from nfl_pipeline.predict.run import PredictionError, run_predictions
+from nfl_pipeline.predict.studies import add_studies
 from nfl_pipeline.publish import PublishError, publish
 from nfl_pipeline.season import current_season, parse_seasons
 from nfl_pipeline.snapshot import SnapshotError, ensure_warehouse, publish_snapshot
@@ -99,6 +101,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="evaluate a registered candidate feature and record the verdict in the ledger",
     )
     experiment.add_argument("--list", action="store_true", help="list the registered candidates")
+    experiment.add_argument(
+        "--add-studies",
+        action="store_true",
+        help="record research studies A to I in the ledger, skipping any already there",
+    )
     experiment.add_argument(
         "--report",
         default="docs/last-week.md",
@@ -244,6 +251,15 @@ def _run_predict(args: argparse.Namespace, settings: Settings, now: datetime) ->
 
 
 def _run_experiment(args: argparse.Namespace, settings: Settings, now: datetime) -> int:
+    if args.add_studies:
+        ledger = Ledger.load(build_records_storage(settings), settings.ledger_key)
+        added = add_studies(ledger)
+        if added:
+            ledger.save()
+        listed = ", ".join(added) or "none were missing"
+        print(f"added {len(added)} studies to the ledger: {listed}")
+        return 0
+
     if args.list:
         for name, hypothesis in list_candidates():
             print(f"{name}")

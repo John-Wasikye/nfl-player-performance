@@ -129,7 +129,18 @@ test.describe("Report card", () => {
     const list = page.getByRole("region", { name: "Experiments, newest first" });
     await expect(list).toHaveCSS("overflow-y", "auto");
     await expect(list.getByRole("listitem").first()).toContainText("form_versus_baseline");
-    await expect(page.getByText(/4 experiments, newest first\./)).toBeVisible();
+    await expect(page.getByText(/12 experiments, newest first\. Scroll for older ones\./)).toBeVisible();
+    await expect(list.getByRole("listitem").last()).toContainText("home-field advantage");
+  });
+
+  test("marks the studies run before the ledger existed and shows them no scores", async ({ page }) => {
+    await page.goto("/report-card/");
+
+    const study = page.getByRole("listitem").filter({ hasText: "player's own over or under performance" });
+    await expect(study).toContainText("Research study");
+    await expect(study).toContainText("Not kept");
+    await expect(study).toContainText("before the ledger existed, and added to it later");
+    await expect(study).not.toContainText("Average error");
   });
 
   test("says which metric judged an experiment that changed the population", async ({ page }) => {

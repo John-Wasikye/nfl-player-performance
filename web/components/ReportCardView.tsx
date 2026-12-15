@@ -83,30 +83,58 @@ function WeeklyTable({ weeks }: { weeks: GradedWeek[] }) {
   );
 }
 
+function ranOn(entry: LedgerEntry): string {
+  return new Date(`${entry.proposed_at.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
 function LedgerRow({ entry }: { entry: LedgerEntry }) {
   const judgedOnMargin = entry.metric === "margin_over_baseline";
+  const study = entry.metric === "research";
   return (
     <li className="border-b border-line px-4 py-4 last:border-b-0">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <p className="font-medium">{entry.change}</p>
-        {entry.promoted ? <Badge tone="up">Kept</Badge> : <Badge tone="neutral">Rejected</Badge>}
+        <span className="flex gap-2">
+          {study && <Badge tone="neutral">Research study</Badge>}
+          {entry.promoted ? (
+            <Badge tone="up">Kept</Badge>
+          ) : (
+            <Badge tone="neutral">{study ? "Not kept" : "Rejected"}</Badge>
+          )}
+        </span>
       </div>
       <p className="mt-1 text-sm text-muted">{entry.hypothesis}</p>
       <p className="mt-2 text-sm">
         <span className="text-muted">Result: </span>
         {entry.reason}
       </p>
-      <p className="mt-1 text-xs text-muted tnum">
-        {judgedOnMargin ? "Margin over baseline" : "Average error"} {entry.champion_score} →{" "}
-        {entry.challenger_score}
-        {judgedOnMargin && " (not average error, because this change altered which players are predicted)"}
-      </p>
+      {study ? (
+        <p className="mt-1 text-xs text-muted">
+          Run on {ranOn(entry)}, before the ledger existed, and added to it later. A study measured
+          something rather than racing two models, so it has no scores here.
+        </p>
+      ) : (
+        <p className="mt-1 text-xs text-muted tnum">
+          {judgedOnMargin ? "Margin over baseline" : "Average error"} {entry.champion_score} →{" "}
+          {entry.challenger_score}
+          {judgedOnMargin && " (not average error, because this change altered which players are predicted)"}
+        </p>
+      )}
     </li>
   );
 }
 
 function ExperimentList({ entries }: { entries: LedgerEntry[] }) {
-  const newestFirst = [...entries].reverse();
+  // The ledger is append-only, so studies recorded after the fact sit at the end. Order by when
+  // each was run instead; a stable sort keeps same-day entries in reverse ledger order.
+  const newestFirst = [...entries]
+    .reverse()
+    .sort((a, b) => b.proposed_at.slice(0, 10).localeCompare(a.proposed_at.slice(0, 10)));
   const count = `${entries.length} ${entries.length === 1 ? "experiment" : "experiments"}`;
   return (
     <Card>
