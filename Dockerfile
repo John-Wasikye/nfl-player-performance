@@ -1,5 +1,5 @@
 # Build stage: install the package and its dependencies into an isolated prefix.
-FROM python:3.12-slim AS builder
+FROM python:3.15-slim AS builder
 WORKDIR /build
 # Every package comes from the lockfile, pinned and checked against its hash, so the image installs
 # exactly what CI tested and what the laptop runs. The project itself goes in after, without deps.
@@ -9,7 +9,7 @@ RUN pip install --no-cache-dir --prefix=/install --require-hashes -r requirement
     && pip install --no-cache-dir --prefix=/install --no-deps .
 
 # Runtime stage: only the installed packages and the dbt project, running as a non-root user.
-FROM python:3.12-slim
+FROM python:3.15-slim
 COPY --from=builder /install /usr/local
 # LightGBM needs the OpenMP runtime, which the slim image does not include.
 RUN apt-get update \
