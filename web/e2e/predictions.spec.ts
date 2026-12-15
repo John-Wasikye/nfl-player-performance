@@ -119,8 +119,17 @@ test.describe("Report card", () => {
 
     const rejected = page.getByRole("listitem").filter({ hasText: "Rejected" });
     await expect(rejected).toHaveCount(2);
-    await expect(rejected.first()).toContainText("training set as well");
-    await expect(rejected.last()).toContainText("form_versus_baseline");
+    await expect(rejected.first()).toContainText("form_versus_baseline");
+    await expect(rejected.last()).toContainText("training set as well");
+  });
+
+  test("lists experiments newest first in a box that scrolls", async ({ page }) => {
+    await page.goto("/report-card/");
+
+    const list = page.getByRole("region", { name: "Experiments, newest first" });
+    await expect(list).toHaveCSS("overflow-y", "auto");
+    await expect(list.getByRole("listitem").first()).toContainText("form_versus_baseline");
+    await expect(page.getByText(/4 experiments, newest first\./)).toBeVisible();
   });
 
   test("says which metric judged an experiment that changed the population", async ({ page }) => {

@@ -105,6 +105,30 @@ function LedgerRow({ entry }: { entry: LedgerEntry }) {
   );
 }
 
+function ExperimentList({ entries }: { entries: LedgerEntry[] }) {
+  const newestFirst = [...entries].reverse();
+  const count = `${entries.length} ${entries.length === 1 ? "experiment" : "experiments"}`;
+  return (
+    <Card>
+      <p className="border-b border-line px-4 py-2 text-xs text-muted">
+        {entries.length > 4 ? `${count}, newest first. Scroll for older ones.` : `${count}, newest first.`}
+      </p>
+      <div
+        role="region"
+        aria-label="Experiments, newest first"
+        tabIndex={0}
+        className="max-h-[48rem] overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <ul>
+          {newestFirst.map((entry) => (
+            <LedgerRow key={entry.entry_id} entry={entry} />
+          ))}
+        </ul>
+      </div>
+    </Card>
+  );
+}
+
 export function ReportCardView() {
   const meta = useMeta();
   const season = meta.data?.season ?? null;
@@ -186,13 +210,7 @@ export function ReportCardView() {
               description="Every change I've tested against the current model, including the ones that failed. A change is kept only if it beats the current model on weeks neither was trained on."
             />
             {ledger.data && ledger.data.entries.length > 0 ? (
-              <Card>
-                <ul>
-                  {ledger.data.entries.map((entry) => (
-                    <LedgerRow key={entry.entry_id} entry={entry} />
-                  ))}
-                </ul>
-              </Card>
+              <ExperimentList entries={ledger.data.entries} />
             ) : (
               <EmptyState title="No experiments graded yet" />
             )}
