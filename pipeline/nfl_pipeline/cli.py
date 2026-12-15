@@ -38,11 +38,13 @@ from nfl_pipeline.ingest import ingest
 from nfl_pipeline.predict.experiment import (
     ExperimentError,
     list_candidates,
+    pending_candidates,
     run_candidate,
+    run_pending,
     write_report,
 )
 from nfl_pipeline.predict.ledger import Ledger
-from nfl_pipeline.predict.run import PredictionError, run_predictions
+from nfl_pipeline.predict.run import PredictionError, publish_ledger, run_predictions
 from nfl_pipeline.predict.studies import add_studies
 from nfl_pipeline.publish import PublishError, publish
 from nfl_pipeline.season import current_season, parse_seasons
@@ -101,6 +103,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="evaluate a registered candidate feature and record the verdict in the ledger",
     )
     experiment.add_argument("--list", action="store_true", help="list the registered candidates")
+    experiment.add_argument(
+        "--run-pending",
+        action="store_true",
+        help="run every registered candidate that has no verdict yet, then republish the ledger "
+        "(what the scheduled experiment task runs)",
+    )
     experiment.add_argument(
         "--add-studies",
         action="store_true",
@@ -250,6 +258,31 @@ def _run_predict(args: argparse.Namespace, settings: Settings, now: datetime) ->
     return 0
 
 
+def _run_pending(settings: Settings, now: datetime) -> int:
+    records = build_records_storage(settings)
+    # Most days nothing is waiting, and the answer needs only the ledger, not the warehouse.
+    if not pending_candidates(Ledger.load(records, settings.ledger_key)):
+        print("no candidates are waiting for the gate")
+        return 0
+    if not _have_warehouse(settings):
+        print("experiment failed: no warehouse snapshot and the rebuild failed", file=sys.stderr)
+        return 1
+    try:
+        outcome = run_pending(Path(settings.warehouse_path), records, now, settings.ledger_key)
+    except ExperimentError as error:
+        print(f"experiment failed: {error}", file=sys.stderr)
+        return 1
+    for result in outcome.ran:
+        verdict = "PROMOTED" if result.promoted else "REJECTED"
+        print(f"{result.name}: {verdict} - {result.reason} (recorded as {result.entry_id})")
+    if outcome.ran:
+        entries = publish_ledger(build_site_storage(settings), records, now, settings.ledger_key)
+        print(f"republished the ledger ({entries} entries)")
+    for name, error in outcome.failed.items():
+        print(f"experiment failed: {name}: {error}", file=sys.stderr)
+    return 1 if outcome.failed else 0
+
+
 def _run_experiment(args: argparse.Namespace, settings: Settings, now: datetime) -> int:
     if args.add_studies:
         ledger = Ledger.load(build_records_storage(settings), settings.ledger_key)
@@ -266,6 +299,9 @@ def _run_experiment(args: argparse.Namespace, settings: Settings, now: datetime)
             print(f"    {hypothesis}")
             print()
         return 0
+
+    if args.run_pending:
+        return _run_pending(settings, now)
 
     if not _have_warehouse(settings):
         print("experiment failed: no warehouse snapshot and the rebuild failed", file=sys.stderr)
