@@ -72,9 +72,8 @@ Steps (stop at the first failure and summarise)
    Then check the Python packages match the lockfile:
    `uv pip install --dry-run --python .venv\Scripts\python.exe --require-hashes -r requirements-dev.txt`
    must end with "Would make no changes". If it prints anything else, an error included, stop and give
-   John the two install
-   commands from CLAUDE.md: a laptop that differs from the image may not read the snapshot, and the
-   install is a download, so it is his call.
+   John the two install commands from CLAUDE.md: a laptop that differs from the image may not read the
+   snapshot, and the install is a download, so it is his call.
 3. Fresh snapshot. `aws s3api head-object --profile nfl_player_stats --bucket jw-nfl-player-stats-raw
    --key warehouse/warehouse.duckdb`. LastModified must be today, after 15:00 UTC. If not, stop: the
    daily run has not finished or failed, and a report from an old warehouse would be misleading.
