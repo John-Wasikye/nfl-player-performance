@@ -71,7 +71,8 @@ Steps (stop at the first failure and summarise)
    to run `aws sso login --profile nfl_player_stats`, then tell you to continue.
    Then check the Python packages match the lockfile:
    `uv pip install --dry-run --python .venv\Scripts\python.exe --require-hashes -r requirements-dev.txt`
-   must report no changes. If it would install or change anything, stop and give John the two install
+   must end with "Would make no changes". If it prints anything else, an error included, stop and give
+   John the two install
    commands from CLAUDE.md: a laptop that differs from the image may not read the snapshot, and the
    install is a download, so it is his call.
 3. Fresh snapshot. `aws s3api head-object --profile nfl_player_stats --bucket jw-nfl-player-stats-raw
