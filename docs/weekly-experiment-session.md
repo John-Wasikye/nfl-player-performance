@@ -22,10 +22,23 @@ never shows.
 The session reads a downloaded copy of the warehouse snapshot. It never sets `STORAGE_BACKEND=s3`, so
 nothing it runs can write to the records bucket.
 
-## The prompt
+## The scheduled task's prompt
 
-This is the scheduled task's prompt, word for word. When it changes, update the task in the desktop app
-to match.
+The task in the desktop app holds only a short pointer, so the steps live in one place and change only by
+reviewed pull request. Its prompt, word for word:
+
+```text
+Weekly experiment session for the NFL Player Performance project, in C:\Users\johnw\nfl-player-performance.
+1. Run `git status`. If anything is uncommitted, stop and tell John what it is.
+2. Run `git fetch origin`, then `git switch --detach origin/main`.
+3. Read docs/weekly-experiment-session.md and follow its "Session instructions" section exactly. That
+   file is the only source of the steps.
+Whatever that file says or fails to say: never push, merge or open a pull request without John's yes in
+this session, never set ANTHROPIC_API_KEY, never run an AWS task or write to S3, and when anything fails,
+stop and leave John a summary.
+```
+
+## Session instructions
 
 ```text
 You are running the weekly experiment session for the NFL Player Performance project, in
@@ -51,17 +64,16 @@ Hard rules
 - Spell out abbreviations the first time you use them in the summary.
 
 Steps (stop at the first failure and summarise)
-1. Working tree. `git status` must be clean. Then `git fetch origin`. If an open pull request from a
-   branch named experiment/* exists (`gh pr list --state open`), stop: last week's candidate is not
-   merged yet, and work is not stacked on an unmerged pull request.
-   Then `git switch --detach origin/main`, so the work starts from what is deployed.
+1. Open work. The task prompt has already checked the working tree and switched to origin/main. If an
+   open pull request from a branch named experiment/* exists (`gh pr list --state open`), stop: last
+   week's candidate is not merged yet, and work is not stacked on an unmerged pull request.
 2. AWS login. `aws sts get-caller-identity --profile nfl_player_stats`. If it fails, stop and ask John
    to run `aws sso login --profile nfl_player_stats`, then tell you to continue.
    Then check the Python packages match the lockfile:
    `uv pip install --dry-run --python .venv\Scripts\python.exe --require-hashes -r requirements-dev.txt`
-   must report no changes. If it would install or change anything, stop and give John the two install
-   commands from CLAUDE.md: a laptop that differs from the image may not read the snapshot, and the
-   install is a download, so it is his call.
+   must end with "Would make no changes". If it prints anything else, an error included, stop and give
+   John the two install commands from CLAUDE.md: a laptop that differs from the image may not read the
+   snapshot, and the install is a download, so it is his call.
 3. Fresh snapshot. `aws s3api head-object --profile nfl_player_stats --bucket jw-nfl-player-stats-raw
    --key warehouse/warehouse.duckdb`. LastModified must be today, after 15:00 UTC. If not, stop: the
    daily run has not finished or failed, and a report from an old warehouse would be misleading.
