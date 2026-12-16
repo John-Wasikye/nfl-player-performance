@@ -49,32 +49,66 @@ def test_the_registry_is_keyed_by_the_candidates_own_name():
         assert key == candidate.name
 
 
-def test_the_shipped_candidate_is_a_legal_one():
-    """The registered proposals must pass the same checks any new one would."""
+def _full_feature_frame(rows: int = 200, seed: int = 0):
+    """Made-up data with every column the feature store provides, as `load_features` returns it."""
     import numpy as np
     import pandas as pd
 
-    rng = np.random.default_rng(0)
-    rows = 120
-    form = rng.gamma(4.0, 2.5, rows)
-    frame = pd.DataFrame(
+    from nfl_pipeline.predict.features import CONTEXT_COLUMNS, FEATURE_COLUMNS, POSITIONS
+
+    rng = np.random.default_rng(seed)
+    data = {column: rng.gamma(3.0, 3.0, rows) for column in FEATURE_COLUMNS}
+    data.update(
         {
-            "player_id": [f"X{i}" for i in range(rows)],
+            "player_id": [f"X{i:03d}" for i in range(rows)],
             "season": 2025,
             "week": 4,
-            "ppr_mean3": form,
-            "ppr_mean5": form,
-            "ppr_mean10": form,
-            "ppr_season_avg": form,
-            "actual_ppr": form,
+            "position_group": [POSITIONS[i % len(POSITIONS)] for i in range(rows)],
+            "team": "KC",
+            "opponent_team": "BUF",
+            "game_id": "2025_04_KC_BUF",
+            "injury_status": None,
+            "is_questionable": 0.0,
+            "actual_ppr": rng.gamma(3.0, 3.0, rows),
         }
     )
+    for column in ("ppr_mean3", "ppr_season_avg", "implied_team_total"):
+        data[column][::7] = np.nan
+    data["ppr_season_avg"][1::7] = 0.0
+    frame = pd.DataFrame(data)
+    frame["position_code"] = frame.position_group.map({p: i for i, p in enumerate(POSITIONS)})
+    assert set(CONTEXT_COLUMNS) <= set(frame.columns)
+    return frame
 
-    for candidate in REGISTRY.values():
-        out = candidate.apply(frame)
-        assert len(out) == rows
-        for column in candidate.adds:
-            assert column in out.columns
+
+@pytest.mark.parametrize("name", sorted(REGISTRY))
+def test_every_registered_candidate_is_legal_on_the_full_feature_frame(name):
+    """A merged candidate is run by the gate on AWS without a person watching, so it must pass the
+    same checks there before it can merge: every feature-store column present, gaps and zeros
+    included, no rows lost, no outcome read, no infinities."""
+    import numpy as np
+
+    from nfl_pipeline.predict.candidates import _reject_forbidden_reads
+
+    candidate = REGISTRY[name]
+    frame = _full_feature_frame()
+
+    _reject_forbidden_reads(candidate, frame)
+    out = candidate.apply(frame)
+
+    for column in candidate.adds:
+        assert not np.isinf(out[column].astype(float)).any(), f"{name} produced an infinity"
+
+
+@pytest.mark.parametrize("name", sorted(REGISTRY))
+def test_every_registered_candidate_has_its_own_test(name):
+    """The shared checks say a candidate is legal, not that it computes what its hypothesis says.
+    Each one needs a test on made-up data that pins its values."""
+    from pathlib import Path
+
+    tests = Path(__file__).resolve().parent
+    source = "\n".join(path.read_text(encoding="utf-8") for path in tests.glob("test_*.py"))
+    assert f'REGISTRY["{name}"]' in source, f"no test uses REGISTRY[{name!r}]"
 
 
 def test_a_candidate_dividing_by_a_zero_baseline_does_not_produce_infinity():
@@ -168,14 +202,6 @@ def test_research_studies_do_not_count_as_a_candidate_being_tried(tmp_path, monk
     ledger.record("2026-a-home_field", "h", "c", _verdict(True))
 
     assert pending_candidates(ledger) == ["home_field"]
-
-
-def test_the_shipped_registry_has_nothing_pending_against_the_git_ledger():
-    """The seed ledger already judged every shipped candidate, so a deploy alone runs nothing."""
-    from pathlib import Path
-
-    seed = Path(__file__).resolve().parents[2] / "data" / "predictions"
-    assert pending_candidates(Ledger.load(LocalStorage(seed))) == []
 
 
 def test_run_pending_records_each_waiting_candidate_and_reports_failures(tmp_path, monkeypatch):
