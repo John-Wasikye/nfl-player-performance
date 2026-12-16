@@ -91,9 +91,11 @@ Steps (stop at the first failure and summarise)
    known before kickoff.
 7. Write it. Add one Candidate to proposals.py: a function, a hypothesis that says what I expect and
    why, `adds` naming the new columns, and an entry in REGISTRY. The name must not match any earlier
-   candidate. Add a unit test in pipeline/tests/test_experiment.py on small made-up data that checks the
-   new column is built correctly and has no infinities. It must not read actual_ppr or any other outcome
-   column; the gate refuses a candidate that does.
+   candidate. Add a unit test in pipeline/tests/test_experiment.py on small made-up data that calls
+   REGISTRY["<name>"] and checks the new column is built correctly and has no infinities. It must not
+   read actual_ppr or any other outcome column; the gate refuses a candidate that does. The shared tests
+   also build every registered candidate on a frame with every feature-store column, so a candidate may
+   read any column load_features returns.
 8. Check. `.venv\Scripts\python -m ruff format pipeline`, `.venv\Scripts\python -m ruff check pipeline`,
    then `.venv\Scripts\python -m pytest pipeline/tests/test_experiment.py
    pipeline/tests/test_candidates.py`. Fix failures in your own code. If they will not pass, stop.
