@@ -69,11 +69,11 @@ Steps (stop at the first failure and summarise)
    week's candidate is not merged yet, and work is not stacked on an unmerged pull request.
 2. AWS login. `aws sts get-caller-identity --profile nfl_player_stats`. If it fails, stop and ask John
    to run `aws sso login --profile nfl_player_stats`, then tell you to continue.
-   Then check the Python packages match the lockfile:
-   `uv pip install --dry-run --python .venv\Scripts\python.exe --require-hashes -r requirements-dev.txt`
-   must end with "Would make no changes". If it prints anything else, an error included, stop and give
-   John the two install commands from CLAUDE.md: a laptop that differs from the image may not read the
-   snapshot, and the install is a download, so it is his call.
+   Then check the Python packages match the lockfile: `.venv\Scripts\nfl-pipeline check-env` must
+   exit 0 and print "environment matches requirements-dev.txt". It is read-only and installs nothing.
+   If it prints anything else, an error included, stop and give John its output and the install
+   commands from CLAUDE.md: a laptop that differs from the image may not read the snapshot, and an
+   install is a download, so it is his call.
 3. Fresh snapshot. `aws s3api head-object --profile nfl_player_stats --bucket jw-nfl-player-stats-raw
    --key warehouse/warehouse.duckdb`. LastModified must be today, after 15:00 UTC. If not, stop: the
    daily run has not finished or failed, and a report from an old warehouse would be misleading.

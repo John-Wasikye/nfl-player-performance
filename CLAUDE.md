@@ -15,7 +15,8 @@ current status, decisions, open questions, and practical gotchas. Keep it up to 
   `requirements-dev.txt` (CI, laptop) are hashed lockfiles; the image, CI and the laptop must all install
   from them. After changing dependencies in `pyproject.toml`, regenerate both with the command in each
   file's header (runtime first, since the dev file is constrained by it). Never `pip install` a package
-  ad hoc.
+  ad hoc. `.venv\Scripts\nfl-pipeline check-env` says whether the installed packages match
+  `requirements-dev.txt`; it installs nothing.
 - Tests: `.venv\Scripts\python -m pytest`
 - Lint and format: `.venv\Scripts\python -m ruff check .` and `.venv\Scripts\python -m ruff format .`
 - Whole pipeline locally (ingest, dbt build with tests, publish): `.venv\Scripts\nfl-pipeline run`
