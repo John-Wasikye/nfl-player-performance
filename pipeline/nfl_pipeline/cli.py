@@ -7,6 +7,7 @@ nfl-pipeline experiment  report where the model missed, or put one candidate thr
 nfl-pipeline backtest    score the rankings against what happened the following week
 nfl-pipeline run         ingest, then dbt build (models and tests), then publish
 nfl-pipeline daily       run, then project the coming week and lock it when its window opens
+nfl-pipeline check-env   compare the installed packages with a lockfile, installing nothing
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ from nfl_pipeline.config import (
     dbt_target,
 )
 from nfl_pipeline.datasets import DATASETS, resolve_files
+from nfl_pipeline.envcheck import compare, describe, installed_versions, locked_versions
 from nfl_pipeline.ingest import ingest
 from nfl_pipeline.predict.experiment import (
     ExperimentError,
@@ -134,7 +136,27 @@ def build_parser() -> argparse.ArgumentParser:
             help="run, then project the coming week and lock it if its kickoff window has opened",
         )
     )
+    check_env = commands.add_parser(
+        "check-env",
+        help="compare installed packages with a lockfile; installs nothing, exits 1 on a mismatch",
+    )
+    check_env.add_argument(
+        "--lockfile",
+        default="requirements-dev.txt",
+        help="the lockfile to compare against (default: requirements-dev.txt)",
+    )
     return parser
+
+
+def _run_check_env(args: argparse.Namespace) -> int:
+    lockfile = Path(args.lockfile)
+    if not lockfile.is_file():
+        print(f"check-env failed: no lockfile at {lockfile}", file=sys.stderr)
+        return 1
+    check = compare(locked_versions(lockfile), installed_versions())
+    for line in describe(check, str(lockfile)):
+        print(line)
+    return 0 if check.matches else 1
 
 
 def _run_ingest(args: argparse.Namespace, settings: Settings, now: datetime) -> int:
@@ -374,6 +396,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     now = datetime.now(timezone.utc)
     settings = Settings.from_env()
 
+    if args.command == "check-env":
+        return _run_check_env(args)
     if args.command == "ingest":
         return _run_ingest(args, settings, now)
     if args.command == "publish":
