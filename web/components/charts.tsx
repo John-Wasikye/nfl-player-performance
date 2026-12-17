@@ -190,7 +190,28 @@ export function withinSeries(weeks: GradedWeek[]): ValueSeries[] {
   return series;
 }
 
-const PERCENT_TICKS = [0, 0.2, 0.4, 0.6, 0.8, 1];
+/**
+ * The vertical range for the accuracy chart, fitted to the data so weeks a few points apart are
+ * visibly apart. Ends on whole multiples of the tick step, at least 10 points tall, inside 0% to 100%.
+ */
+export function percentAxis(values: number[]): { lo: number; hi: number; ticks: number[] } {
+  const pts = values.map((v) => Math.round(v * 100));
+  let lo = Math.min(...pts) - 2;
+  let hi = Math.max(...pts) + 2;
+  const minSpan = 10;
+  if (hi - lo < minSpan) {
+    const grow = (minSpan - (hi - lo)) / 2;
+    lo -= grow;
+    hi += grow;
+  }
+  const step = hi - lo > 40 ? 10 : 5;
+  lo = Math.max(0, Math.floor(lo / step) * step);
+  hi = Math.min(100, Math.ceil(hi / step) * step);
+  const ticks: number[] = [];
+  for (let t = lo; t <= hi; t += step) ticks.push(t / 100);
+  return { lo: lo / 100, hi: hi / 100, ticks };
+}
+
 // Drawn at its on-screen width rather than scaled, so the axis labels stay readable on a phone.
 const AW = 640;
 const MIN_AW = 280;
@@ -210,7 +231,7 @@ function valueSegments(points: ValuePoint[]) {
   return out;
 }
 
-/** Projections within 5 points by week, on a fixed 0% to 100% scale. */
+/** Projections within 5 points by week, on a vertical scale fitted to the data. */
 export function AccuracyHistoryChart({ series, title }: { series: ValueSeries[]; title: string }) {
   const ref = useRef<HTMLElement>(null);
   const [width, setWidth] = useState(AW);
@@ -228,11 +249,12 @@ export function AccuracyHistoryChart({ series, title }: { series: ValueSeries[];
   const hasValue = series.some((s) => s.points.some((p) => p.value !== null));
   if (weeks.length === 0 || !hasValue) return null;
 
+  const axis = percentAxis(series.flatMap((s) => s.points.flatMap((p) => (p.value === null ? [] : [p.value]))));
   const innerW = width - AM.left - AM.right;
   const innerH = AH - AM.top - AM.bottom;
   const x = (week: number) =>
     weeks.length === 1 ? AM.left + innerW / 2 : AM.left + ((week - weeks[0]) / (weeks[weeks.length - 1] - weeks[0])) * innerW;
-  const y = (share: number) => AM.top + (1 - share) * innerH;
+  const y = (share: number) => AM.top + ((axis.hi - share) / (axis.hi - axis.lo)) * innerH;
   // On a narrow screen a full season of week numbers would overlap, so label every other one.
   const labelEvery = Math.max(1, Math.ceil(24 / (innerW / Math.max(1, weeks.length - 1))));
   const last = weeks.length - 1;
@@ -249,7 +271,7 @@ export function AccuracyHistoryChart({ series, title }: { series: ValueSeries[];
     <figure ref={ref}>
       <figcaption className="sr-only">{title}</figcaption>
       <svg viewBox={`0 0 ${width} ${AH}`} role="img" aria-label={`${title}. ${description}.`} className="h-auto w-full">
-        {PERCENT_TICKS.map((tick) => (
+        {axis.ticks.map((tick) => (
           <g key={tick}>
             <line x1={AM.left} x2={width - AM.right} y1={y(tick)} y2={y(tick)} stroke="var(--line)" strokeWidth="1" />
             <text x={AM.left - 8} y={y(tick)} textAnchor="end" dominantBaseline="middle" fontSize="12" fill="var(--muted)">

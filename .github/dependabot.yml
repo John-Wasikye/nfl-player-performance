@@ -22,10 +22,22 @@ updates:
       # run ahead of it.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # Held at 16.4.x: 16.5.1 left pages blank after some link clicks in the e2e suite. Security
+      # patches on 16.4 still come through. Reason and removal test: docs/dependencies.md.
+      - dependency-name: next
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: eslint-config-next
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # The Python version moves only together with the lockfiles, which are generated for one version
+      # (3.12). A base image bump alone would leave the image on packages locked for another Python.
+      # Patch releases of 3.12-slim still come through. Reason: docs/dependencies.md.
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: terraform
     directory: /infra
     schedule:

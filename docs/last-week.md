@@ -1,24 +1,24 @@
-# Where the model missed: 2026 week 1
+# Where the model missed: 2026 week 14
 
-244 graded player-games. Average error 5.739 against 5.910 for the best simple baseline (margin +0.170).
+243 graded player-games. Average error 5.340 against 5.442 for the best simple baseline (margin +0.102).
 
 ## By position
 
 | position_group | players | model | baseline | margin |
 |---|---|---|---|---|
-| K | 29 | 3.35 | 3.68 | 0.32 |
-| QB | 33 | 6.97 | 6.47 | -0.51 |
-| RB | 51 | 7.03 | 6.96 | -0.07 |
-| TE | 46 | 5.17 | 5.45 | 0.29 |
-| WR | 85 | 5.61 | 6.07 | 0.46 |
+| K | 30 | 3.81 | 4.00 | 0.20 |
+| QB | 32 | 8.18 | 8.44 | 0.26 |
+| RB | 52 | 5.01 | 5.40 | 0.39 |
+| TE | 36 | 4.27 | 4.07 | -0.20 |
+| WR | 93 | 5.46 | 5.43 | -0.03 |
 
 ## By how much the player had recently been scoring
 
 | tier | players | model | baseline | margin |
 |---|---|---|---|---|
-| 4-8 | 84 | 4.41 | 4.39 | -0.02 |
-| 8-13 | 78 | 5.39 | 5.58 | 0.19 |
-| 13+ | 82 | 7.43 | 7.78 | 0.35 |
+| 4-8 | 96 | 4.81 | 4.76 | -0.05 |
+| 8-13 | 88 | 4.91 | 5.09 | 0.18 |
+| 13+ | 59 | 6.83 | 7.07 | 0.24 |
 
 ## The ten biggest misses
 
@@ -28,16 +28,16 @@ feature that would have been computable before kickoff.
 
 | player | pos | projected | actual | error |
 |---|---|---|---|---|
-| Jalen Coker | WR | 8.42 | 33.80 | 25.38 |
-| Kenneth Walker III | RB | 10.52 | 34.10 | 23.58 |
-| Christian Watson | WR | 9.95 | 32.70 | 22.75 |
-| Isaiah Likely | TE | 5.60 | 27.80 | 22.20 |
-| David Montgomery | RB | 7.42 | 28.90 | 21.48 |
-| D'Andre Swift | RB | 11.69 | 32.40 | 20.71 |
-| Caleb Williams | QB | 17.02 | 37.26 | 20.24 |
-| Justin Jefferson | WR | 11.56 | 31.20 | 19.64 |
-| Ashton Jeanty | RB | 14.50 | 32.70 | 18.20 |
-| Bryce Young | QB | 13.34 | 31.44 | 18.10 |
+| Jaxon Smith-Njigba | WR | 17.78 | 42.10 | 24.32 |
+| Spencer Rattler | QB | 8.78 | 30.88 | 22.10 |
+| Justin Herbert | QB | 12.00 | 32.58 | 20.58 |
+| Quentin Johnston | WR | 5.13 | 24.60 | 19.47 |
+| Anthony Richardson | QB | 7.21 | 26.50 | 19.29 |
+| Tommy Tremble | TE | 7.17 | 25.70 | 18.53 |
+| Chuba Hubbard | RB | 21.02 | 39.50 | 18.48 |
+| Jameson Williams | WR | 13.18 | 31.50 | 18.32 |
+| Ted Hurst III | WR | 7.74 | 25.50 | 17.76 |
+| Josh Allen | QB | 17.50 | 35.14 | 17.64 |
 
 ## What has not been tried
 
