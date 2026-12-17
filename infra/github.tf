@@ -6,10 +6,12 @@
 # repository or in GitHub's settings to leak or rotate. What is public is only these rules, and they
 # grant nothing to anyone outside the named repository and ref.
 #
-# Two roles with different power:
-#   github-plan    pull requests: can read the infrastructure to run `terraform plan`, nothing more.
-#   github-deploy  main branch only: can push the pipeline image and the website, nothing else.
-# Neither can touch IAM, billing, the records bucket, or the published data.
+# Three roles with different power:
+#   github-plan            pull requests: can read the infrastructure to run `terraform plan`.
+#   github-deploy          main branch only: can push the pipeline image and the website, nothing else.
+#   github-records-mirror  the records-mirror environment only: can read the locked weeks and the
+#                          ledger so the mirror workflow can copy them into git. It cannot write.
+# None can touch IAM or billing, write to the records bucket, or write the published data.
 
 # This repository issues "immutable" subject claims: the owner and repository appear by numeric ID as well
 # as by name, so deleting the repository and creating another with the same name would not match. The
@@ -28,6 +30,10 @@ data "aws_iam_policy_document" "github_trust" {
   for_each = {
     plan   = "${var.github_subject_prefix}:pull_request"
     deploy = "${var.github_subject_prefix}:ref:refs/heads/main"
+    # A job that names a GitHub environment gets that environment as its subject instead of the
+    # branch, so this role cannot be assumed by the deploy workflow, and the deploy role cannot be
+    # assumed by the mirror. The environment only accepts runs from main (set in GitHub).
+    mirror = "${var.github_subject_prefix}:environment:records-mirror"
   }
 
   statement {
@@ -138,10 +144,48 @@ resource "aws_iam_role_policy" "github_deploy" {
   policy = data.aws_iam_policy_document.github_deploy.json
 }
 
+# ---- records mirror: read the records, nothing else ------------------------------------------------
+
+resource "aws_iam_role" "github_records_mirror" {
+  name                 = "github-records-mirror"
+  assume_role_policy   = data.aws_iam_policy_document.github_trust["mirror"].json
+  max_session_duration = 3600
+}
+
+# Only the keys the mirror copies: the ledger and <season>/week_NN.json, which also matches
+# <season>/frozen/week_NN.json because * in an S3 ARN crosses slashes. No write, delete or retention
+# action is granted, so the role cannot change a record even if the workflow were rewritten.
+data "aws_iam_policy_document" "github_records_mirror" {
+  statement {
+    sid     = "ReadRecords"
+    actions = ["s3:GetObject"]
+    resources = [
+      "${aws_s3_bucket.records.arn}/ledger.json",
+      "${aws_s3_bucket.records.arn}/*/week_*.json",
+    ]
+  }
+  # Listing is needed to find new weeks, and makes a missing key a 404 rather than a 403.
+  statement {
+    sid       = "ListRecords"
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.records.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "github_records_mirror" {
+  name   = "read-records"
+  role   = aws_iam_role.github_records_mirror.id
+  policy = data.aws_iam_policy_document.github_records_mirror.json
+}
+
 output "github_plan_role_arn" {
   value = aws_iam_role.github_plan.arn
 }
 
 output "github_deploy_role_arn" {
   value = aws_iam_role.github_deploy.arn
+}
+
+output "github_records_mirror_role_arn" {
+  value = aws_iam_role.github_records_mirror.arn
 }

@@ -119,12 +119,27 @@ and compare: identical means log and return it, different means raise, same as t
 The locked files and the ledger are in git because a reader can verify them without trusting AWS or
 the author. That is worth keeping, and a Fargate task cannot commit to git.
 
-**Status 2026-10-06: not built yet.** Until it is, git holds only the seed copy of the ledger.
+**Built 2026-12-17** as `.github/workflows/mirror-records.yml`; how it runs is in `docs/operations.md`.
 
 So: **S3 is the runtime store, git is the published record.** A scheduled GitHub Actions job pulls new
 locked weeks and the ledger out of S3 and commits them. If the mirror fails, the authoritative object
 still exists in S3 under Object Lock and nothing is lost, because the mirror is for publication, not
 durability.
+
+How it is built:
+
+- **It proposes, it does not push to `main`.** `main` takes pull requests only and admins are not
+  exempt, so the job commits to a `records-mirror` branch and opens (or updates) one pull request.
+  A pull request opened by the workflow's own token does not start other workflows, so the job starts
+  CI on the branch itself; the required checks then report on the branch's commit as usual.
+- **It checks before it copies.** `nfl-pipeline mirror-records` (`pipeline/nfl_pipeline/mirror.py`)
+  compares every locked week git already has with S3 byte for byte, and requires git's ledger entries
+  to be the first entries of S3's, unchanged. Any difference fails the run before anything is written,
+  because it means one of the two copies of a record was changed.
+- **Its AWS role can only read.** `github-records-mirror` (`infra/github.tf`) may list the records
+  bucket and read `ledger.json` and `*/week_*.json`. It trusts only jobs in the GitHub environment
+  `records-mirror`, which runs from `main` only, so neither the deploy workflow nor a pull request can
+  assume it, and it cannot assume theirs.
 
 ## Decision 5: `Storage` grows two methods rather than a second abstraction
 

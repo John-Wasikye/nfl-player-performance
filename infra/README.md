@@ -32,6 +32,12 @@ signed token and AWS checks that it names this repository and the expected ref.
 - `deploy.yml` runs on merge to `main` as the `github-deploy` role: it pushes the pipeline image (`:latest`
   and the commit SHA) and uploads the site. That role cannot change infrastructure, touch IAM or billing,
   read the records, or overwrite `data/v1/`.
+- `mirror-records.yml` runs daily at 16:30 UTC in the GitHub environment `records-mirror` as the
+  `github-records-mirror` role, which can list the records bucket and read the ledger and locked weeks,
+  nothing more. It proposes anything new as a pull request from the `records-mirror` branch. The
+  environment must exist in the repository settings with `main` as its only allowed branch, and
+  "Allow GitHub Actions to create and approve pull requests" must be on, or the run cannot open the
+  pull request.
 
 Terraform itself is still applied by hand. The only repository secret is `AWS_ACCOUNT_ID`, stored so the
 account number stays out of the public logs; it grants nothing.
