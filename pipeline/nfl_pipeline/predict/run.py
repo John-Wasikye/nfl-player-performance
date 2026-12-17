@@ -27,6 +27,7 @@ from nfl_pipeline.contract import (
 )
 from nfl_pipeline.predict.features import POSITIONS, load_features
 from nfl_pipeline.predict.kickoff import first_kickoff_utc, lock_state
+from nfl_pipeline.predict.ledger import LEDGER_KEY as LEDGER_RECORD_KEY
 from nfl_pipeline.predict.ledger import Ledger
 from nfl_pipeline.predict.report import build_accuracy_file
 from nfl_pipeline.predict.weekly import (
@@ -105,6 +106,23 @@ def _to_published(
 
 def _write(storage: Storage, key: str, payload) -> None:
     storage.put_bytes(key, payload.model_dump_json(indent=2).encode("utf-8"))
+
+
+def publish_ledger(
+    storage: Storage, records: Storage, now: datetime, ledger_key: str = LEDGER_RECORD_KEY
+) -> int:
+    """Copy the ledger from the records store to the site. Returns how many entries it holds."""
+    ledger = Ledger.load(records, ledger_key)
+    _write(
+        storage,
+        LEDGER_KEY,
+        LedgerFile(
+            schema_version=SCHEMA_VERSION,
+            generated_at=now.isoformat(timespec="seconds"),
+            entries=ledger.entries,
+        ),
+    )
+    return len(ledger.entries)
 
 
 def publish_predictions(
@@ -363,16 +381,7 @@ def run_predictions(
     _write(storage, f"{ACCURACY_PREFIX}/{season}.json", accuracy)
     summary.files_written += 1
 
-    ledger = Ledger.load(records, settings.ledger_key)
-    _write(
-        storage,
-        LEDGER_KEY,
-        LedgerFile(
-            schema_version=SCHEMA_VERSION,
-            generated_at=now.isoformat(timespec="seconds"),
-            entries=ledger.entries,
-        ),
-    )
+    publish_ledger(storage, records, now, settings.ledger_key)
     summary.files_written += 1
     logger.info(
         "predictions: season %s, week %s, %d players, %d weeks graded, %d files",

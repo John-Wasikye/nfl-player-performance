@@ -8,7 +8,7 @@ How the deployed system runs, where things are, and what to do when something go
 EventBridge starts one Fargate task every day at **15:00 UTC**. That is 11:00 AM Eastern while daylight
 time lasts, and 10:00 AM after the clocks change on 2026-11-01. The task runs `nfl-pipeline daily`:
 
-1. `run`: ingest the nflverse files, rebuild the warehouse with dbt (158 checks), validate, publish the
+1. `run`: ingest the nflverse files, rebuild the warehouse with dbt (129 checks), validate, publish the
    JSON, upload the warehouse snapshot.
 2. `predict --lock-when-due`: grade any finished locked weeks, project the coming week, and lock it only if
    its first kickoff is more than 30 minutes away and less than 24 hours away.
@@ -18,6 +18,15 @@ The task takes about 90 seconds and costs a few cents. If step 1 fails, step 2 d
 A week is locked once, on the run that falls inside that window. For a Thursday night opener that is
 Thursday's 15:00 UTC run, about nine hours before kickoff. For a week whose first game is Sunday at 1:00 PM
 Eastern it is that Sunday's run, and Saturday's if the first game is the early London kickoff.
+
+A second task starts every day at **16:00 UTC**, an hour after the daily one, and runs
+`nfl-pipeline experiment --run-pending`. It puts any candidate in `predict/proposals.py` that has no
+ledger entry yet through the promotion gate, records the verdict in the ledger, and republishes the
+ledger to the site. Most days nothing is waiting and it exits in seconds without fetching the warehouse.
+Candidates arrive through the weekly session in `docs/weekly-experiment-session.md`.
+
+Each scheduled task carries an ECS task group (`daily` or `experiment`), and each has its own
+"no success in 26 hours" alarm, so one job succeeding cannot hide the other one stopping.
 
 ## Where things are
 
@@ -69,9 +78,10 @@ aws logs get-log-events --log-group-name /ecs/nfl-pipeline --log-stream-name "pi
 
 ```powershell
 cd infra
-.\run-task.ps1 daily               # what the schedule runs
+.\run-task.ps1 daily               # what the daily schedule runs
+.\run-task.ps1 experiment --run-pending  # what the experiment schedule runs
 .\run-task.ps1 run                 # ingest, build and publish, no projections
-.\run-task.ps1 predict             # project the coming week without locking it
+.\run-task.ps1 predict --lock-when-due  # republish projections; keeps a locked week's numbers
 .\run-task.ps1 backtest            # score the rankings; writes backtest/summary.json to the raw bucket
 .\run-task.ps1 experiment          # write the failure report for the last scored week
 ```
@@ -100,6 +110,7 @@ week cannot be rewritten, which is what makes the report card meaningful.
   Thursday, the options are a fallback to the newest roster week, or a second daily run.
 - **The git mirror of locked forecasts is not built.** S3 holds the authoritative copy. See
   `no-silent-failures.md` item 12.
-- **No frozen comparison model is fitted**, so the report card cannot yet show improvement over time.
+- **The frozen comparison model starts at 2026 week 8.** Earlier locked weeks have no frozen file, so the
+  report card's frozen line begins there.
 - **The analyst session** that proposes one candidate feature a week still runs on the laptop, in Claude
   Code. Moving it to AWS is described in the build plan, section 19.

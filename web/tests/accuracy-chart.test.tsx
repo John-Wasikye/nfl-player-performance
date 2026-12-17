@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { AccuracyHistoryChart, withinSeries } from "@/components/charts";
+import { AccuracyHistoryChart, percentAxis, withinSeries } from "@/components/charts";
 import type { GradedWeek } from "@/lib/types";
 
 function week(n: number, within: number | undefined, baselines?: Record<string, number>): GradedWeek {
@@ -60,6 +60,21 @@ describe("frozen model line", () => {
   });
 });
 
+describe("percent axis", () => {
+  it("zooms in on values a few points apart, in 5-point steps", () => {
+    expect(percentAxis([0.51, 0.55, 0.58])).toEqual({ lo: 0.45, hi: 0.6, ticks: [0.45, 0.5, 0.55, 0.6] });
+  });
+
+  it("is at least 10 points tall when every value is the same", () => {
+    const { lo, hi } = percentAxis([0.5]);
+    expect(hi - lo).toBeGreaterThanOrEqual(0.1);
+  });
+
+  it("uses 10-point steps for a wide spread and stays inside 0% to 100%", () => {
+    expect(percentAxis([0.01, 0.99])).toEqual({ lo: 0, hi: 1, ticks: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] });
+  });
+});
+
 describe("accuracy history chart", () => {
   it("labels both axes", () => {
     render(<AccuracyHistoryChart title="t" series={withinSeries(weeks)} />);
@@ -67,11 +82,13 @@ describe("accuracy history chart", () => {
     expect(screen.getByText("Projections within 5 points")).toBeInTheDocument();
   });
 
-  it("runs the vertical axis from 0% to 100% and labels every week", () => {
+  it("fits the vertical axis to the data and labels every week", () => {
     render(<AccuracyHistoryChart title="t" series={withinSeries(weeks)} />);
-    for (const label of ["0%", "20%", "40%", "60%", "80%", "100%", "5", "6"]) {
+    for (const label of ["50%", "55%", "60%", "65%", "5", "6"]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
+    expect(screen.queryByText("0%")).not.toBeInTheDocument();
+    expect(screen.queryByText("100%")).not.toBeInTheDocument();
   });
 
   it("describes the latest week in words", () => {

@@ -57,11 +57,6 @@ class Ledger:
         again makes it a new experiment with a new id, so a result cannot be quietly replaced
         by a luckier re-run of the same idea.
         """
-        if any(e.entry_id == entry_id for e in self.entries):
-            raise ValueError(
-                f"{entry_id} is already in the ledger. Re-running an experiment makes it a new "
-                "entry; an existing result is never overwritten."
-            )
         entry = LedgerEntry(
             entry_id=entry_id,
             proposed_at=proposed_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -74,7 +69,7 @@ class Ledger:
             reason=decision["reason"],
             metric=metric,
         )
-        self.entries.append(entry)
+        self.append(entry)
         logger.info(
             "ledger: %s %s (%s)",
             entry_id,
@@ -82,6 +77,15 @@ class Ledger:
             entry.reason,
         )
         return entry
+
+    def append(self, entry: LedgerEntry) -> None:
+        """Add one entry at the end. An id already in the ledger raises."""
+        if any(e.entry_id == entry.entry_id for e in self.entries):
+            raise ValueError(
+                f"{entry.entry_id} is already in the ledger. Re-running an experiment makes it a "
+                "new entry; an existing result is never overwritten."
+            )
+        self.entries.append(entry)
 
     def save(self) -> None:
         payload = json.dumps({"entries": [e.model_dump() for e in self.entries]}, indent=2)
