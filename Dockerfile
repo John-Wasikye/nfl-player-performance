@@ -1,5 +1,8 @@
+# The base image is the official python image, pulled from its Amazon ECR Public mirror (Docker Hub
+# refused CI's anonymous pulls) and pinned by digest so it changes only through a reviewed pull request.
+# Dependabot moves the digest. Reason: docs/dependencies.md.
 # Build stage: install the package and its dependencies into an isolated prefix.
-FROM python:3.12-slim AS builder
+FROM public.ecr.aws/docker/library/python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS builder
 WORKDIR /build
 # Every package comes from the lockfile, pinned and checked against its hash, so the image installs
 # exactly what CI tested and what the laptop runs. The project itself goes in after, without deps.
@@ -9,7 +12,7 @@ RUN pip install --no-cache-dir --prefix=/install --require-hashes -r requirement
     && pip install --no-cache-dir --prefix=/install --no-deps .
 
 # Runtime stage: only the installed packages and the dbt project, running as a non-root user.
-FROM python:3.12-slim
+FROM public.ecr.aws/docker/library/python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 COPY --from=builder /install /usr/local
 # LightGBM needs the OpenMP runtime, which the slim image does not include.
 RUN apt-get update \
