@@ -7,7 +7,8 @@ The same image and settings as the daily schedule, with the command swapped. Nee
   aws sso login --profile nfl_player_stats
 
 .EXAMPLE
-.\run-task.ps1 daily               # what the schedule runs
+.\run-task.ps1 daily               # what the schedule runs (counts toward the daily staleness alarm)
+.\run-task.ps1 experiment --run-pending  # what the experiment schedule runs
 .\run-task.ps1 run                 # ingest, build, publish, without the projection step
 .\run-task.ps1 backtest            # score the rankings against the following week
 .\run-task.ps1 predict             # project the coming week, no lock
@@ -43,7 +44,7 @@ $networkFile = New-TemporaryFile
 
 try {
     $taskArn = Invoke-Aws ecs run-task --cluster $cluster --task-definition nfl-pipeline --launch-type FARGATE `
-        --overrides "file://$overridesFile" --network-configuration "file://$networkFile" `
+        --overrides "file://$overridesFile" --network-configuration "file://$networkFile" --group $Command[0] `
         --query "tasks[0].taskArn" --output text
 } finally {
     Remove-Item $overridesFile, $networkFile -ErrorAction SilentlyContinue

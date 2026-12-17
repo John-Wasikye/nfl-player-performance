@@ -9,7 +9,14 @@ current status, decisions, open questions, and practical gotchas. Keep it up to 
 
 ## Commands
 
-- Install: `python -m venv .venv`, then `.venv\Scripts\python -m pip install -e ".[dev]"`
+- Install (Python 3.12, the same as the image): `uv venv --python 3.12 .venv`, then
+  `uv pip install --python .venv\Scripts\python.exe --require-hashes -r requirements-dev.txt` and
+  `uv pip install --python .venv\Scripts\python.exe --no-deps -e .`. `requirements.txt` (image) and
+  `requirements-dev.txt` (CI, laptop) are hashed lockfiles; the image, CI and the laptop must all install
+  from them. After changing dependencies in `pyproject.toml`, regenerate both with the command in each
+  file's header (runtime first, since the dev file is constrained by it). Never `pip install` a package
+  ad hoc. `.venv\Scripts\nfl-pipeline check-env` says whether the installed packages match
+  `requirements-dev.txt`; it installs nothing.
 - Tests: `.venv\Scripts\python -m pytest`
 - Lint and format: `.venv\Scripts\python -m ruff check .` and `.venv\Scripts\python -m ruff format .`
 - Whole pipeline locally (ingest, dbt build with tests, publish): `.venv\Scripts\nfl-pipeline run`
@@ -25,6 +32,9 @@ current status, decisions, open questions, and practical gotchas. Keep it up to 
   `pipeline/nfl_pipeline/predict/proposals.py`, then `nfl-pipeline experiment --run <name>`.
   The promotion gate decides and the verdict is appended to the ledger either way. Do not delete a
   rejected candidate: the code is the record of what was tried.
+  Since 2026-12-15 this runs weekly: a scheduled desktop task writes the candidate and stops for a push
+  and a merge, and the AWS task `experiment --run-pending` (16:00 UTC daily) runs the gate on merged
+  candidates only. The prompt and the rules are in `docs/weekly-experiment-session.md`.
 - Just the ingest: `.venv\Scripts\nfl-pipeline ingest --datasets schedules`
 - dbt (from the repo root, with `.venv\Scripts` on PATH): `dbt build --project-dir dbt --profiles-dir dbt`.
   After changing a seed's columns, run `dbt seed --full-refresh` or the old columns stay.
