@@ -8,10 +8,19 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Routine version updates are off; security updates still open. Dependabot edits one pinned line of
+    # the uv-compiled lockfiles without re-resolving them, so it cannot see limits such as dbt-common's
+    # agate<1.10 (PRs 75 to 79 all failed to install). Packages move by regenerating both lockfiles
+    # with uv pip compile --upgrade instead. Reason: docs/dependencies.md.
+    open-pull-requests-limit: 0
   - package-ecosystem: npm
     directory: /web
     schedule:
       interval: weekly
+    groups:
+      # react-dom requires the exact same react version, so a bump of one alone cannot install (PR 46).
+      react:
+        patterns: ["react", "react-dom"]
     ignore:
       # The linter and Next need TypeScript's JavaScript API, which TypeScript 7 does not publish yet
       # (typescript-eslint throws "does not support TS 7.0"). They stay on 6.0.x; the type-check runs

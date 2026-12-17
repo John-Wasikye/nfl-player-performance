@@ -31,6 +31,16 @@ not open the warehouse snapshot. DuckDB failed loudly; NumPy, SciPy or LightGBM 
 changed numbers without any error. The laptop also moved from Python 3.11 to 3.12, because the newest
 NumPy, SciPy and scikit-learn no longer support 3.11 and the laptop could not otherwise match the image.
 
-Dependabot reads both files as pip requirements. A bump it opens is tested by CI like any change.
+Dependabot's routine version updates for pip are off (`open-pull-requests-limit: 0`); its security
+updates still open. It edits one pinned line of a uv-compiled file without re-resolving the rest, so it
+cannot see the limits other packages set. Its first five proposals (PRs 75 to 79, 2026-12-17) all failed
+to install: deepdiff 9, protobuf 7 and agate 1.14 break limits in dbt-common and dbt-adapters,
+more-itertools 11 breaks one in metricflow, and python-dateutil 3 added a dependency (`tzdata`) that the
+edit left out of the hashed file.
+
+To move Python packages, regenerate both files with the command in each header plus `--upgrade` (or
+`--upgrade-package <name>` for one package), runtime file first, then open one pull request. uv resolves
+against every package's limits, and CI installs the result and runs the tests. A security alert that
+Dependabot cannot fix this way is fixed the same way.
 
 Pinned GitHub Actions are updated by Dependabot as full commit SHAs with the version in a comment.
