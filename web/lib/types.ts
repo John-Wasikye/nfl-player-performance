@@ -225,13 +225,15 @@ export interface LedgerEntry {
   proposed_at: string;
   hypothesis: string;
   change: string;
-  champion_score: number;
-  challenger_score: number;
-  improvement: number;
+  /** Null for a research study, which measured something rather than racing two models. */
+  champion_score: number | null;
+  challenger_score: number | null;
+  improvement: number | null;
   promoted: boolean;
   reason: string;
   /** Experiments that change which players are predicted are judged on margin over the baseline, not mean error. */
-  metric: "mae" | "margin_over_baseline";
+  /** "research" is a study run before the ledger existed; `promoted` says whether it went into the model. */
+  metric: "mae" | "margin_over_baseline" | "research";
 }
 
 export interface LedgerFile {

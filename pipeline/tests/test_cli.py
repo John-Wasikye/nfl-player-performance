@@ -275,3 +275,63 @@ def test_backtest_reports_a_warehouse_that_was_never_built(tmp_path, monkeypatch
 
     assert code == 1
     assert "backtest failed" in capsys.readouterr().err
+
+
+def test_run_pending_republishes_the_ledger_and_fails_loudly_on_a_broken_candidate(
+    fake_host, monkeypatch, capsys, tmp_path
+):
+    import json
+
+    from nfl_pipeline.predict.experiment import PendingResult, RunResult
+    from nfl_pipeline.predict.ledger import Ledger
+    from nfl_pipeline.storage import LocalStorage
+
+    records = LocalStorage(tmp_path / "data" / "predictions")
+
+    def fake_run_pending(_warehouse, store, now, _key):
+        ledger = Ledger.load(store)
+        ledger.record(
+            "2026-12-16-fresh",
+            "h",
+            "c",
+            {
+                "promote": False,
+                "reason": "not enough",
+                "champion_mae": 4.5,
+                "challenger_mae": 4.5,
+                "improvement": 0.0,
+            },
+        )
+        ledger.save()
+        ran = RunResult("fresh", "2026-12-16-fresh", False, "not enough", 4.5, 4.5, 0.8)
+        return PendingResult(ran=[ran], failed={"broken": "it read the outcome"})
+
+    monkeypatch.setattr(cli, "run_pending", fake_run_pending)
+    monkeypatch.setattr(cli, "pending_candidates", lambda _ledger: ["fresh", "broken"])
+    monkeypatch.setattr(cli, "_have_warehouse", lambda _settings: True)
+
+    code = cli.main(["experiment", "--run-pending"])
+
+    out = capsys.readouterr()
+    assert code == 1
+    assert "fresh: REJECTED" in out.out
+    assert "broken" in out.err
+    published = json.loads(
+        (tmp_path / "data" / "site" / "data" / "v1" / "ledger.json").read_text(encoding="utf-8")
+    )
+    assert [e["entry_id"] for e in published["entries"]] == ["2026-12-16-fresh"]
+    assert Ledger.load(records).entries[0].entry_id == "2026-12-16-fresh"
+
+
+def test_run_pending_with_nothing_waiting_succeeds_and_writes_nothing(
+    fake_host, monkeypatch, capsys, tmp_path
+):
+    def no_warehouse_needed(_settings):
+        raise AssertionError("fetched the warehouse with nothing to run")
+
+    monkeypatch.setattr(cli, "pending_candidates", lambda _ledger: [])
+    monkeypatch.setattr(cli, "_have_warehouse", no_warehouse_needed)
+
+    assert cli.main(["experiment", "--run-pending"]) == 0
+    assert "no candidates are waiting" in capsys.readouterr().out
+    assert not (tmp_path / "data" / "site").exists()
