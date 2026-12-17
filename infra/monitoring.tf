@@ -16,6 +16,12 @@ variable "schedule_expression" {
   default     = "cron(0 15 * * ? *)"
 }
 
+variable "experiment_schedule_expression" {
+  description = "UTC. An hour after the daily run, so the gate reads that day's warehouse snapshot."
+  type        = string
+  default     = "cron(0 16 * * ? *)"
+}
+
 variable "stale_after_hours" {
   type    = number
   default = 26
@@ -136,6 +142,38 @@ resource "aws_cloudwatch_event_target" "daily" {
     launch_type         = "FARGATE"
     task_definition_arn = local.task_family_arn
     task_count          = 1
+    group               = "daily"
+
+    network_configuration {
+      subnets          = data.aws_subnets.default.ids
+      security_groups  = [aws_security_group.task.id]
+      assign_public_ip = true
+    }
+  }
+}
+
+# The weekly loop's verdicts. A candidate merged into proposals.py with no ledger entry yet is put
+# through the gate here, from the deployed image, so every verdict comes from reviewed code. Most days
+# nothing is waiting and the task exits in seconds.
+resource "aws_cloudwatch_event_rule" "experiment" {
+  name                = "nfl-pipeline-experiment"
+  description         = "Runs any merged candidate that has no verdict yet"
+  schedule_expression = var.experiment_schedule_expression
+}
+
+resource "aws_cloudwatch_event_target" "experiment" {
+  rule     = aws_cloudwatch_event_rule.experiment.name
+  arn      = aws_ecs_cluster.main.arn
+  role_arn = aws_iam_role.scheduler.arn
+  input = jsonencode({
+    containerOverrides = [{ name = "pipeline", command = ["experiment", "--run-pending"] }]
+  })
+
+  ecs_target {
+    launch_type         = "FARGATE"
+    task_definition_arn = local.task_family_arn
+    task_count          = 1
+    group               = "experiment"
 
     network_configuration {
       subnets          = data.aws_subnets.default.ids
@@ -147,13 +185,31 @@ resource "aws_cloudwatch_event_target" "daily" {
 
 # ---- what the task did ---------------------------------------------------------------------------
 
+# Counts only the daily run (its ECS task group is "daily"). Counting any task would let the experiment
+# job's successes hide a daily run that has stopped.
 resource "aws_cloudwatch_event_rule" "task_succeeded" {
   name        = "nfl-pipeline-task-succeeded"
-  description = "Pipeline task stopped with exit code 0. Counted by the staleness alarm."
+  description = "Daily pipeline task stopped with exit code 0. Counted by the staleness alarm."
   event_pattern = jsonencode(merge(local.task_match, {
     detail = {
       clusterArn        = [aws_ecs_cluster.main.arn]
       taskDefinitionArn = [{ prefix = "${local.task_family_arn}:" }]
+      group             = ["daily"]
+      lastStatus        = ["STOPPED"]
+      stopCode          = ["EssentialContainerExited"]
+      containers        = { exitCode = [0] }
+    }
+  }))
+}
+
+resource "aws_cloudwatch_event_rule" "experiment_succeeded" {
+  name        = "nfl-pipeline-experiment-succeeded"
+  description = "Experiment task stopped with exit code 0. Counted by its staleness alarm."
+  event_pattern = jsonencode(merge(local.task_match, {
+    detail = {
+      clusterArn        = [aws_ecs_cluster.main.arn]
+      taskDefinitionArn = [{ prefix = "${local.task_family_arn}:" }]
+      group             = ["experiment"]
       lastStatus        = ["STOPPED"]
       stopCode          = ["EssentialContainerExited"]
       containers        = { exitCode = [0] }
@@ -215,14 +271,35 @@ resource "aws_cloudwatch_metric_alarm" "no_recent_success" {
   alarm_actions       = [aws_sns_topic.alerts.arn]
 }
 
+# The same keystone for the experiment job, so a schedule that stops firing is not mistaken for a quiet
+# week with nothing to run.
+resource "aws_cloudwatch_metric_alarm" "no_recent_experiment" {
+  alarm_name          = "nfl-pipeline-experiment-no-success-in-${var.stale_after_hours}h"
+  alarm_description   = "The experiment task has not finished with exit code 0 recently."
+  namespace           = "AWS/Events"
+  metric_name         = "TriggeredRules"
+  dimensions          = { RuleName = aws_cloudwatch_event_rule.experiment_succeeded.name }
+  statistic           = "Sum"
+  period              = 3600
+  evaluation_periods  = var.stale_after_hours
+  datapoints_to_alarm = var.stale_after_hours
+  threshold           = 1
+  comparison_operator = "LessThanThreshold"
+  treat_missing_data  = "breaching"
+  actions_enabled     = true
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+}
+
 # Item 8 and item 4: an EventBridge rule that cannot deliver. Missing data is the healthy state here (the
 # metric only exists when a failure happens), so notBreaching is deliberate; the staleness alarm above
 # covers silence.
 resource "aws_cloudwatch_metric_alarm" "failed_invocations" {
   for_each = {
-    daily          = aws_cloudwatch_event_rule.daily.name
-    task_succeeded = aws_cloudwatch_event_rule.task_succeeded.name
-    task_failed    = aws_cloudwatch_event_rule.task_failed.name
+    daily                = aws_cloudwatch_event_rule.daily.name
+    experiment           = aws_cloudwatch_event_rule.experiment.name
+    task_succeeded       = aws_cloudwatch_event_rule.task_succeeded.name
+    experiment_succeeded = aws_cloudwatch_event_rule.experiment_succeeded.name
+    task_failed          = aws_cloudwatch_event_rule.task_failed.name
   }
 
   alarm_name          = "nfl-pipeline-rule-delivery-failed-${each.key}"
