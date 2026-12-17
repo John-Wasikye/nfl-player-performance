@@ -71,10 +71,15 @@ Three decisions shape the rest:
 ## Run it yourself
 
 ```bash
-python -m venv .venv
-.venv/Scripts/python -m pip install -e ".[dev]"      # macOS and Linux: .venv/bin/python
+py -3.12 -m venv .venv                                # Python 3.12, the same as the image
+.venv/Scripts/python -m pip install --require-hashes -r requirements-dev.txt   # macOS and Linux: .venv/bin/python
+.venv/Scripts/python -m pip install --no-deps -e .
 .venv/Scripts/nfl-pipeline run
 ```
+
+`requirements.txt` and `requirements-dev.txt` are lockfiles: every package at an exact version with its
+hash. The Docker image, CI and my laptop all install from them, so all three run the same code. After
+changing the dependencies in `pyproject.toml`, regenerate both with the command at the top of each file.
 
 Everything lands in `./data/`. Useful commands:
 
