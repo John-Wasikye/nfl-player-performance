@@ -44,4 +44,17 @@ To move Python packages, regenerate both files with the command in each header p
 against every package's limits, and CI installs the result and runs the tests. A security alert that
 Dependabot cannot fix this way is fixed the same way.
 
+## Docker base image
+
+The `Dockerfile` pulls the official `python:3.12-slim` image from its Amazon ECR Public mirror,
+`public.ecr.aws/docker/library/python`, pinned by digest. Docker Hub refused CI's anonymous pull of the same
+image twice in December 2026 (401 "incorrect username or password" on PR 74), and when that happens no pull
+request can pass and nothing can deploy. ECR Public serves the official images Docker publishes; on
+2026-12-17 both registries returned the same digest for `3.12-slim` (`sha256:5b5fe805...15016`,
+Python 3.12.16, built 2026-11-24), so the image is the same one, fetched from somewhere else.
+
+The digest pin means the base image changes only through a pull request that CI has tested, not whenever
+the tag moves. Dependabot proposes the new digest when the `3.12-slim` tag is rebuilt, and its Python
+minor and major hold above applies to the image under its ECR Public name, `docker/library/python`.
+
 Pinned GitHub Actions are updated by Dependabot as full commit SHAs with the version in a comment.
