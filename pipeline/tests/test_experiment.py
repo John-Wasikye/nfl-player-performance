@@ -136,6 +136,36 @@ def test_a_candidate_dividing_by_a_zero_baseline_does_not_produce_infinity():
     assert out.form_versus_baseline.iloc[1] == pytest.approx(2.0)
 
 
+def test_form_scaled_by_team_total_scales_recent_form_and_keeps_gaps_missing():
+    import numpy as np
+    import pandas as pd
+
+    frame = pd.DataFrame(
+        {
+            "player_id": ["A", "B", "C", "D"],
+            "season": [2025] * 4,
+            "week": [4] * 4,
+            "ppr_mean5": [10.0, None, 10.0, None],
+            "ppr_mean10": [6.0, 8.0, 6.0, None],
+            "implied_team_total": [33.0, 11.0, None, 22.0],
+            "actual_ppr": [0.0, 50.0, 3.0, 9.0],
+        }
+    )
+
+    out = REGISTRY["form_scaled_by_team_total"].apply(frame)
+    column = out.form_scaled_by_team_total
+
+    assert column.iloc[0] == pytest.approx(15.0)
+    assert column.iloc[1] == pytest.approx(4.0)
+    assert pd.isna(column.iloc[2])
+    assert pd.isna(column.iloc[3])
+    assert not np.isinf(column.astype(float)).any()
+    blinded = frame.assign(actual_ppr=np.nan)
+    pd.testing.assert_series_equal(
+        REGISTRY["form_scaled_by_team_total"].apply(blinded).form_scaled_by_team_total, column
+    )
+
+
 def test_a_candidate_cannot_be_recorded_twice_on_the_same_day(tmp_path, monkeypatch):
     """The entry id is the date plus the name, and the ledger refuses a repeat."""
     from nfl_pipeline.predict.ledger import Ledger
