@@ -9,6 +9,7 @@ worked.
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -24,6 +25,10 @@ from nfl_pipeline.predict.proposals import REGISTRY
 from nfl_pipeline.storage import Storage
 
 logger = logging.getLogger("nfl_pipeline.predict.experiment")
+
+# A gate verdict is recorded as `<date>-<candidate name>`. Research studies use other ids, so they
+# never match and never count as a candidate having been tried.
+_GATE_ENTRY = re.compile(r"^\d{4}-\d{2}-\d{2}-(?P<name>.+)$")
 
 
 class ExperimentError(Exception):
@@ -145,3 +150,41 @@ def run_candidate(
         challenger_mae=result.challenger["mae"],
         challenger_coverage=result.challenger["interval_coverage"],
     )
+
+
+def pending_candidates(ledger: Ledger) -> list[str]:
+    """Registered candidates the gate has not judged yet, in the order they were registered.
+
+    The ledger is the state: a merged candidate with no verdict is waiting, and one with a verdict,
+    on any date, is done. Running a candidate again would make it a new experiment, which is a
+    decision for a person, not for a schedule.
+    """
+    tried = {
+        match.group("name") for e in ledger.entries if (match := _GATE_ENTRY.match(e.entry_id))
+    }
+    return [name for name in REGISTRY if name not in tried]
+
+
+@dataclass
+class PendingResult:
+    ran: list[RunResult]
+    failed: dict[str, str]
+
+
+def run_pending(
+    warehouse: Path, records: Storage, now: datetime, ledger_key: str = LEDGER_KEY
+) -> PendingResult:
+    """Put every waiting candidate through the gate.
+
+    One candidate failing does not stop the others, and does not get recorded: a failure is not a
+    verdict. The caller reports failures and exits non-zero, so a broken candidate is never quiet.
+    """
+    waiting = pending_candidates(Ledger.load(records, ledger_key))
+    result = PendingResult(ran=[], failed={})
+    for name in waiting:
+        try:
+            result.ran.append(run_candidate(warehouse, records, name, now, ledger_key))
+        except ExperimentError as error:
+            logger.error("candidate %s failed: %s", name, error)
+            result.failed[name] = str(error)
+    return result

@@ -83,25 +83,76 @@ function WeeklyTable({ weeks }: { weeks: GradedWeek[] }) {
   );
 }
 
+function ranOn(entry: LedgerEntry): string {
+  return new Date(`${entry.proposed_at.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
 function LedgerRow({ entry }: { entry: LedgerEntry }) {
   const judgedOnMargin = entry.metric === "margin_over_baseline";
+  const study = entry.metric === "research";
   return (
     <li className="border-b border-line px-4 py-4 last:border-b-0">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <p className="font-medium">{entry.change}</p>
-        {entry.promoted ? <Badge tone="up">Kept</Badge> : <Badge tone="neutral">Rejected</Badge>}
+        <span className="flex gap-2">
+          {study && <Badge tone="neutral">Research study</Badge>}
+          {entry.promoted ? (
+            <Badge tone="up">Kept</Badge>
+          ) : (
+            <Badge tone="neutral">{study ? "Not kept" : "Rejected"}</Badge>
+          )}
+        </span>
       </div>
       <p className="mt-1 text-sm text-muted">{entry.hypothesis}</p>
       <p className="mt-2 text-sm">
         <span className="text-muted">Result: </span>
         {entry.reason}
       </p>
-      <p className="mt-1 text-xs text-muted tnum">
-        {judgedOnMargin ? "Margin over baseline" : "Average error"} {entry.champion_score} →{" "}
-        {entry.challenger_score}
-        {judgedOnMargin && " (not average error, because this change altered which players are predicted)"}
-      </p>
+      {study ? (
+        <p className="mt-1 text-xs text-muted">
+          Run on {ranOn(entry)}, before the ledger existed, and added to it later. A study measured
+          something rather than racing two models, so it has no scores here.
+        </p>
+      ) : (
+        <p className="mt-1 text-xs text-muted tnum">
+          {judgedOnMargin ? "Margin over baseline" : "Average error"} {entry.champion_score} →{" "}
+          {entry.challenger_score}
+          {judgedOnMargin && " (not average error, because this change altered which players are predicted)"}
+        </p>
+      )}
     </li>
+  );
+}
+
+function ExperimentList({ entries }: { entries: LedgerEntry[] }) {
+  // The ledger is append-only, so studies recorded after the fact sit at the end. Order by when
+  // each was run instead. ISO timestamps sort as text, and a stable sort keeps entries with the
+  // same timestamp in reverse ledger order.
+  const newestFirst = [...entries].reverse().sort((a, b) => (a.proposed_at < b.proposed_at ? 1 : a.proposed_at > b.proposed_at ? -1 : 0));
+  const count = `${entries.length} ${entries.length === 1 ? "experiment" : "experiments"}`;
+  return (
+    <Card>
+      <p className="border-b border-line px-4 py-2 text-xs text-muted">
+        {entries.length > 4 ? `${count}, newest first. Scroll for older ones.` : `${count}, newest first.`}
+      </p>
+      <div
+        role="region"
+        aria-label="Experiments, newest first"
+        tabIndex={0}
+        className="max-h-[48rem] overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <ul>
+          {newestFirst.map((entry) => (
+            <LedgerRow key={entry.entry_id} entry={entry} />
+          ))}
+        </ul>
+      </div>
+    </Card>
   );
 }
 
@@ -186,13 +237,7 @@ export function ReportCardView() {
               description="Every change I've tested against the current model, including the ones that failed. A change is kept only if it beats the current model on weeks neither was trained on."
             />
             {ledger.data && ledger.data.entries.length > 0 ? (
-              <Card>
-                <ul>
-                  {ledger.data.entries.map((entry) => (
-                    <LedgerRow key={entry.entry_id} entry={entry} />
-                  ))}
-                </ul>
-              </Card>
+              <ExperimentList entries={ledger.data.entries} />
             ) : (
               <EmptyState title="No experiments graded yet" />
             )}
