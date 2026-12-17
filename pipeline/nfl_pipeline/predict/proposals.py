@@ -46,6 +46,35 @@ FORM_VERSUS_BASELINE = Candidate(
 )
 
 
+LEAGUE_TEAM_TOTAL = 22.0
+
+
+def _form_scaled_by_team_total(features: pd.DataFrame) -> pd.DataFrame:
+    """Recent scoring multiplied by this week's implied team total, over a typical team total.
+
+    The model sees both numbers, but ridge adds them and the trees split on each one separately,
+    so neither states that a player's points move in proportion to his team's points. Missing
+    when either input is missing, so it never invents a value.
+    """
+    recent = features.ppr_mean5.fillna(features.ppr_mean10)
+    scaled = recent * features.implied_team_total / LEAGUE_TEAM_TOTAL
+    return features.assign(form_scaled_by_team_total=scaled.astype("float64"))
+
+
+FORM_SCALED_BY_TEAM_TOTAL = Candidate(
+    name="form_scaled_by_team_total",
+    hypothesis=(
+        "A player's points rise and fall with his team's points, so his recent average times this "
+        "week's implied team total, over a typical 22, should predict better than the two numbers "
+        "side by side. I expect it to help quarterbacks most and wide receivers and tight ends, "
+        "where the model trailed the baseline in week 14, a little."
+    ),
+    adds=("form_scaled_by_team_total",),
+    build=_form_scaled_by_team_total,
+)
+
+
 REGISTRY: dict[str, Candidate] = {
     FORM_VERSUS_BASELINE.name: FORM_VERSUS_BASELINE,
+    FORM_SCALED_BY_TEAM_TOTAL.name: FORM_SCALED_BY_TEAM_TOTAL,
 }

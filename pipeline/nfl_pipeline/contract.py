@@ -240,9 +240,10 @@ class LedgerEntry(Model):
     proposed_at: str
     hypothesis: str
     change: str
-    champion_score: float
-    challenger_score: float
-    improvement: float
+    # None for a research study, which measured something rather than racing two models.
+    champion_score: float | None
+    challenger_score: float | None
+    improvement: float | None
     promoted: bool
     reason: str
     # What the two scores above are, and therefore what `improvement` counts in.
@@ -252,7 +253,11 @@ class LedgerEntry(Model):
     # variable, so a stricter population raises the raw number while the model is doing better.
     # Those experiments are judged on the margin over the baseline, measured within each population,
     # and say so here rather than quietly reporting incomparable figures as if they were comparable.
-    metric: Literal["mae", "margin_over_baseline"] = "mae"
+    #
+    # "research" marks one of the studies run before the ledger existed (research/a_*.py to i_*.py).
+    # They have no champion or challenger score, and `promoted` says whether the finding went into
+    # the model.
+    metric: Literal["mae", "margin_over_baseline", "research"] = "mae"
 
 
 class LedgerFile(Model):

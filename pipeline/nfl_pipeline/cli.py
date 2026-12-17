@@ -7,6 +7,7 @@ nfl-pipeline experiment  report where the model missed, or put one candidate thr
 nfl-pipeline backtest    score the rankings against what happened the following week
 nfl-pipeline run         ingest, then dbt build (models and tests), then publish
 nfl-pipeline daily       run, then project the coming week and lock it when its window opens
+nfl-pipeline check-env   compare the installed packages with a lockfile, installing nothing
 """
 
 from __future__ import annotations
@@ -34,14 +35,19 @@ from nfl_pipeline.config import (
     dbt_target,
 )
 from nfl_pipeline.datasets import DATASETS, resolve_files
+from nfl_pipeline.envcheck import compare, describe, installed_versions, locked_versions
 from nfl_pipeline.ingest import ingest
 from nfl_pipeline.predict.experiment import (
     ExperimentError,
     list_candidates,
+    pending_candidates,
     run_candidate,
+    run_pending,
     write_report,
 )
-from nfl_pipeline.predict.run import PredictionError, run_predictions
+from nfl_pipeline.predict.ledger import Ledger
+from nfl_pipeline.predict.run import PredictionError, publish_ledger, run_predictions
+from nfl_pipeline.predict.studies import add_studies
 from nfl_pipeline.publish import PublishError, publish
 from nfl_pipeline.season import current_season, parse_seasons
 from nfl_pipeline.snapshot import SnapshotError, ensure_warehouse, publish_snapshot
@@ -100,6 +106,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     experiment.add_argument("--list", action="store_true", help="list the registered candidates")
     experiment.add_argument(
+        "--run-pending",
+        action="store_true",
+        help="run every registered candidate that has no verdict yet, then republish the ledger "
+        "(what the scheduled experiment task runs)",
+    )
+    experiment.add_argument(
+        "--add-studies",
+        action="store_true",
+        help="record research studies A to I in the ledger, skipping any already there",
+    )
+    experiment.add_argument(
         "--report",
         default="docs/last-week.md",
         help="where to write the failure report (default: docs/last-week.md)",
@@ -119,7 +136,27 @@ def build_parser() -> argparse.ArgumentParser:
             help="run, then project the coming week and lock it if its kickoff window has opened",
         )
     )
+    check_env = commands.add_parser(
+        "check-env",
+        help="compare installed packages with a lockfile; installs nothing, exits 1 on a mismatch",
+    )
+    check_env.add_argument(
+        "--lockfile",
+        default="requirements-dev.txt",
+        help="the lockfile to compare against (default: requirements-dev.txt)",
+    )
     return parser
+
+
+def _run_check_env(args: argparse.Namespace) -> int:
+    lockfile = Path(args.lockfile)
+    if not lockfile.is_file():
+        print(f"check-env failed: no lockfile at {lockfile}", file=sys.stderr)
+        return 1
+    check = compare(locked_versions(lockfile), installed_versions())
+    for line in describe(check, str(lockfile)):
+        print(line)
+    return 0 if check.matches else 1
 
 
 def _run_ingest(args: argparse.Namespace, settings: Settings, now: datetime) -> int:
@@ -243,13 +280,50 @@ def _run_predict(args: argparse.Namespace, settings: Settings, now: datetime) ->
     return 0
 
 
+def _run_pending(settings: Settings, now: datetime) -> int:
+    records = build_records_storage(settings)
+    # Most days nothing is waiting, and the answer needs only the ledger, not the warehouse.
+    if not pending_candidates(Ledger.load(records, settings.ledger_key)):
+        print("no candidates are waiting for the gate")
+        return 0
+    if not _have_warehouse(settings):
+        print("experiment failed: no warehouse snapshot and the rebuild failed", file=sys.stderr)
+        return 1
+    try:
+        outcome = run_pending(Path(settings.warehouse_path), records, now, settings.ledger_key)
+    except ExperimentError as error:
+        print(f"experiment failed: {error}", file=sys.stderr)
+        return 1
+    for result in outcome.ran:
+        verdict = "PROMOTED" if result.promoted else "REJECTED"
+        print(f"{result.name}: {verdict} - {result.reason} (recorded as {result.entry_id})")
+    if outcome.ran:
+        entries = publish_ledger(build_site_storage(settings), records, now, settings.ledger_key)
+        print(f"republished the ledger ({entries} entries)")
+    for name, error in outcome.failed.items():
+        print(f"experiment failed: {name}: {error}", file=sys.stderr)
+    return 1 if outcome.failed else 0
+
+
 def _run_experiment(args: argparse.Namespace, settings: Settings, now: datetime) -> int:
+    if args.add_studies:
+        ledger = Ledger.load(build_records_storage(settings), settings.ledger_key)
+        added = add_studies(ledger)
+        if added:
+            ledger.save()
+        listed = ", ".join(added) or "none were missing"
+        print(f"added {len(added)} studies to the ledger: {listed}")
+        return 0
+
     if args.list:
         for name, hypothesis in list_candidates():
             print(f"{name}")
             print(f"    {hypothesis}")
             print()
         return 0
+
+    if args.run_pending:
+        return _run_pending(settings, now)
 
     if not _have_warehouse(settings):
         print("experiment failed: no warehouse snapshot and the rebuild failed", file=sys.stderr)
@@ -322,6 +396,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     now = datetime.now(timezone.utc)
     settings = Settings.from_env()
 
+    if args.command == "check-env":
+        return _run_check_env(args)
     if args.command == "ingest":
         return _run_ingest(args, settings, now)
     if args.command == "publish":
