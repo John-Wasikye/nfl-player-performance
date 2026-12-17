@@ -25,6 +25,13 @@ ledger entry yet through the promotion gate, records the verdict in the ledger, 
 ledger to the site. Most days nothing is waiting and it exits in seconds without fetching the warehouse.
 Candidates arrive through the weekly session in `docs/weekly-experiment-session.md`.
 
+At **16:30 UTC** a GitHub Actions workflow, `Mirror records`, copies new locked weeks (and their
+`frozen/` files) and the ledger from the records bucket into `data/predictions` on the `records-mirror`
+branch, and opens a pull request to `main` if one is not already open. Merging that pull request is what
+puts the records in git. On a day with nothing new it exits without a commit. It fails, and writes
+nothing, if a locked week in git differs from S3 or the S3 ledger is not git's ledger plus new entries.
+It can also be started by hand from the Actions tab.
+
 Each scheduled task carries an ECS task group (`daily` or `experiment`), and each has its own
 "no success in 26 hours" alarm, so one job succeeding cannot hide the other one stopping.
 
@@ -52,6 +59,7 @@ The session lasts about 12 hours.
 | Alarm `nfl-pipeline-no-success-in-26h` | No run has finished with exit code 0 for 26 hours. | Find out why the runs fail or stop arriving. Check the schedule rule is `ENABLED`. |
 | Alarm `nfl-pipeline-rule-delivery-failed-*` | EventBridge could not start the task or deliver an event. | Check the rule's target and the scheduler role in `infra/monitoring.tf`. |
 | Alarms `nfl-pipeline-fallback`, `nfl-pipeline-upload_failed` | The warehouse snapshot fell back to a rebuild, or its upload failed. | Look for `WAREHOUSE_SNAPSHOT_FALLBACK` or `WAREHOUSE_SNAPSHOT_UPLOAD_FAILED` in the log. |
+| GitHub: `Mirror records` run failed | The mirror could not read S3, or it refused because a record differs between S3 and git. | Read the run. `mirror refused:` names the file. Do not edit either copy to make them agree: find out which one changed and why. |
 
 Messages you may find in the log, and what they mean:
 
@@ -108,8 +116,9 @@ week cannot be rewritten, which is what makes the report card meaningful.
   the next kickoff is more than a day away, and fails loudly once it is inside a day. The projections page keeps
   showing the finished week's projections until then. If week 5's roster turns out to arrive too late for
   Thursday, the options are a fallback to the newest roster week, or a second daily run.
-- **The git mirror of locked forecasts is not built.** S3 holds the authoritative copy. See
-  `no-silent-failures.md` item 12.
+- **The git mirror needs a merge.** The mirror opens a pull request rather than writing to `main`, so
+  the records reach git only when that pull request is merged. Until then S3 holds them, and the open
+  pull request shows what is waiting.
 - **The frozen comparison model starts at 2026 week 8.** Earlier locked weeks have no frozen file, so the
   report card's frozen line begins there.
 - **The analyst session** that proposes one candidate feature a week still runs on the laptop, in Claude

@@ -8,6 +8,7 @@ nfl-pipeline backtest    score the rankings against what happened the following 
 nfl-pipeline run         ingest, then dbt build (models and tests), then publish
 nfl-pipeline daily       run, then project the coming week and lock it when its window opens
 nfl-pipeline check-env   compare the installed packages with a lockfile, installing nothing
+nfl-pipeline mirror-records  copy new locked weeks and the ledger from the records store into git
 """
 
 from __future__ import annotations
@@ -37,6 +38,7 @@ from nfl_pipeline.config import (
 from nfl_pipeline.datasets import DATASETS, resolve_files
 from nfl_pipeline.envcheck import compare, describe, installed_versions, locked_versions
 from nfl_pipeline.ingest import ingest
+from nfl_pipeline.mirror import MirrorConflict, mirror_records
 from nfl_pipeline.predict.experiment import (
     ExperimentError,
     list_candidates,
@@ -51,6 +53,7 @@ from nfl_pipeline.predict.studies import add_studies
 from nfl_pipeline.publish import PublishError, publish
 from nfl_pipeline.season import current_season, parse_seasons
 from nfl_pipeline.snapshot import SnapshotError, ensure_warehouse, publish_snapshot
+from nfl_pipeline.storage import LocalStorage
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -145,7 +148,42 @@ def build_parser() -> argparse.ArgumentParser:
         default="requirements-dev.txt",
         help="the lockfile to compare against (default: requirements-dev.txt)",
     )
+    mirror = commands.add_parser(
+        "mirror-records",
+        help="copy new locked weeks and the ledger from the records store into a folder; "
+        "exits 1 if a record differs between the two",
+    )
+    mirror.add_argument(
+        "--to",
+        default="data/predictions",
+        help="the folder in the repository that holds the records (default: data/predictions)",
+    )
     return parser
+
+
+def _run_mirror(args: argparse.Namespace, settings: Settings) -> int:
+    try:
+        result = mirror_records(
+            build_records_storage(settings), LocalStorage(Path(args.to)), settings.ledger_key
+        )
+    except MirrorConflict as error:
+        print(f"mirror refused: {error}", file=sys.stderr)
+        return 1
+    for key in result.added:
+        print(f"added {key}")
+    if result.ledger_entries_added:
+        count = len(result.ledger_entries_added)
+        print(
+            f"ledger: {count} new {'entry' if count == 1 else 'entries'} "
+            f"({', '.join(result.ledger_entries_added)})"
+        )
+    for key in result.ignored:
+        print(f"not a record, left alone: {key}")
+    for key in result.only_in_git:
+        print(f"warning: {key} is in git but not in the records store", file=sys.stderr)
+    if not result.changed:
+        print(f"nothing new: {result.unchanged} locked files already match")
+    return 0
 
 
 def _run_check_env(args: argparse.Namespace) -> int:
@@ -398,6 +436,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "check-env":
         return _run_check_env(args)
+    if args.command == "mirror-records":
+        return _run_mirror(args, settings)
     if args.command == "ingest":
         return _run_ingest(args, settings, now)
     if args.command == "publish":
